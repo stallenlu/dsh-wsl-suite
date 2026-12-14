@@ -10,11 +10,11 @@ reached over a JSON-lines pipe, instead of a 9P file share plus a spawn per comm
 
 | | |
 | --- | --- |
-| Version | 0.1.12 |
-| Harness | DeepSeek Harness `0.2.1-rc.5` (desktop & web) |
+| Version | 0.2.0 |
+| Harness | DeepSeek Harness `0.3.0-rc.2` (desktop & web) |
 | Node | `>= 22` |
 | Distro | any WSL2 distro (tested on Ubuntu 26.04) |
-| Peer deps | `@deepseek-ai/cordis ^4.0.5` · `@deepseek-ai/dsh-fs` / `dsh-shell` / `dsh-sandbox` / `dsh-subprocess` / `dsh-tools` `^0.2.1-rc.5` · `@deepseek-ai/schemastery ^3.18.5` |
+| Peer deps | `@deepseek-ai/cordis ^4.0.5` · `@deepseek-ai/dsh-fs` / `dsh-shell` / `dsh-sandbox` / `dsh-subprocess` / `dsh-tools` `^0.3.0-rc.2` · `@deepseek-ai/schemastery ^3.18.5` |
 | Client inject | `@deepseek-ai/dsh-client-ui-slots` · `@deepseek-ai/dsh-client-ui-sidebar` |
 
 ## Acknowledgments
@@ -276,7 +276,7 @@ push — no `file:`-style remove/reinstall dance.
 `dsh-wsl-suite.tgz` (no build step, so it skips the `allowBuilds` approval):
 
 ```sh
-pnpm add https://github.com/stallenlu/dsh-wsl-suite/releases/download/v0.1.12/dsh-wsl-suite.tgz
+pnpm add https://github.com/stallenlu/dsh-wsl-suite/releases/download/v0.2.0/dsh-wsl-suite.tgz
 ```
 
 The asset name carries no version number and the URL is pinned to a tag, so the
@@ -327,7 +327,7 @@ entries proves the whole pipe.
 ## Developing
 
 ```sh
-npm install          # devDependencies pin the 0.2.1-rc.5 host surface
+npm install          # devDependencies pin the 0.3.0-rc.2 host surface
 npm run typecheck    # also needs @deepseek-ai/dsh-llm (pinned in devDependencies)
 npm run build        # lib/{index,fs,shell,search,client}.js + paths-*.js
 npm test             # 84 checks; live ones skip when no distro is present

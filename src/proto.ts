@@ -23,6 +23,7 @@ export type Op =
   | 'read'
   | 'readRange'
   | 'write'
+  | 'remove'
   | 'exec'
   | 'kill'
 
@@ -48,6 +49,8 @@ export interface Request {
   length?: number
   /** Payload for `write`, base64. */
   data?: string
+  /** Mode override for `write` (used by moveFile to carry the source's bits). */
+  mode?: number
   /** Per-stream capture cap for `exec` output, in bytes. */
   max?: number
   /** Target request id for `kill`. */

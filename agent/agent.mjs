@@ -315,11 +315,16 @@ async function handle(req) {
       // mode onto the temp file before the swap. On Windows a read-only target
       // additionally makes rename fail with EPERM, so grant a temporary write
       // bit there first — the temp file's mode wins after the swap.
-      let originalMode
-      try {
-        originalMode = fs.statSync(req.p).mode & 0o7777
-      } catch {
-        // No existing file: a fresh write has no mode to preserve.
+      // A caller that already knows the mode it wants (moveFile carrying the
+      // source's bits across a publish) supplies it; otherwise keep the
+      // existing file's mode.
+      let originalMode = req.mode
+      if (originalMode === undefined) {
+        try {
+          originalMode = fs.statSync(req.p).mode & 0o7777
+        } catch {
+          // No existing file: a fresh write has no mode to preserve.
+        }
       }
       const tmp = `${req.p}.dsh-tmp-${process.pid}-${req.id}`
       fs.writeFileSync(tmp, data)
@@ -345,6 +350,10 @@ async function handle(req) {
       }
       return reply({ id: req.id, ok: true, st: statOf(req.p, true) })
     }
+
+    case 'remove':
+      fs.unlinkSync(req.p)
+      return reply({ id: req.id, ok: true })
 
     case 'kill': {
       const child = running.get(req.target)

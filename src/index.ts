@@ -116,6 +116,7 @@ export function workspacePathProblem(path: string): string | undefined {
 interface WebServerRoute {
   kind: 'exact' | 'prefix'
   path: string
+  auth?: 'anonymous' | 'required' | 'deny'
   handler(req: IncomingMessage, res: ServerResponse): void | Promise<void>
 }
 
@@ -540,6 +541,10 @@ export function apply(ctx: Context, config: Config): void {
     return server.register({
       kind: 'exact',
       path: route,
+      // Since harness 0.2.2-rc.2 named routes require authentication by
+      // default. This route is reachable only from loopback and enforces its
+      // own checks below, so opt it out of the host auth layer explicitly.
+      auth: 'anonymous',
       async handler(req, res) {
         if (req.method !== 'POST') {
           json(res, 405, { ok: false, error: 'use POST' })

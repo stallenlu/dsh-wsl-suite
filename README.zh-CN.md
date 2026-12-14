@@ -11,11 +11,11 @@ DeepSeek Harness 的 WSL 工作区插件。对
 
 | | |
 | --- | --- |
-| 版本 | 0.1.12 |
-| 宿主 | DeepSeek Harness `0.2.1-rc.5`（桌面版与 Web 版） |
+| 版本 | 0.2.0 |
+| 宿主 | DeepSeek Harness `0.3.0-rc.2`（桌面版与 Web 版） |
 | Node | `>= 22` |
 | 发行版 | 任意 WSL2 发行版（在 Ubuntu 26.04 上测试） |
-| 对等依赖 | `@deepseek-ai/cordis ^4.0.5` · `@deepseek-ai/dsh-fs` / `dsh-shell` / `dsh-sandbox` / `dsh-subprocess` / `dsh-tools` `^0.2.1-rc.5` · `@deepseek-ai/schemastery ^3.18.5` |
+| 对等依赖 | `@deepseek-ai/cordis ^4.0.5` · `@deepseek-ai/dsh-fs` / `dsh-shell` / `dsh-sandbox` / `dsh-subprocess` / `dsh-tools` `^0.3.0-rc.2` · `@deepseek-ai/schemastery ^3.18.5` |
 | 客户端注入 | `@deepseek-ai/dsh-client-ui-slots` · `@deepseek-ai/dsh-client-ui-sidebar` |
 
 ## 致谢
@@ -243,7 +243,7 @@ remove/reinstall 流程。
 `dsh-wsl-suite.tgz`（无需构建，因此跳过 `allowBuilds` 授权）：
 
 ```sh
-pnpm add https://github.com/stallenlu/dsh-wsl-suite/releases/download/v0.1.12/dsh-wsl-suite.tgz
+pnpm add https://github.com/stallenlu/dsh-wsl-suite/releases/download/v0.2.0/dsh-wsl-suite.tgz
 ```
 
 资产名不含版本号、URL 钉死在 tag 上，后续发版不会让链接失效。
@@ -290,7 +290,7 @@ curl -X POST http://127.0.0.1:<gui-port>/dsh-wsl/api \\
 ## 开发
 
 ```sh
-npm install          # devDependencies 钉住 0.2.1-rc.5 宿主接口
+npm install          # devDependencies 钉住 0.3.0-rc.2 宿主接口
 npm run typecheck    # 还需 @deepseek-ai/dsh-llm（已钉在 devDependencies）
 npm run build        # lib/{index,fs,shell,search,client}.js + paths-*.js
 npm test             # 84 项检查；live 的在没有发行版时跳过而非失败

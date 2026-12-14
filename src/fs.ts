@@ -20,14 +20,18 @@ import {
   FsTargetKey,
   FsVersion,
   type FsDirEntry,
+  type FsDeleteOutcome,
   type FsEditOutcome,
   type FsEditRequest,
   type FsInfo,
   type FsPathInfo,
+  type FsMoveOutcome,
   type FsTarget,
   type FsWriteIntent,
   type FsWriteOutcome,
 } from '@deepseek-ai/dsh-fs'
+import { applyHunks } from '@deepseek-ai/dsh-fs-patch'
+import type { PatchHunk } from '@deepseek-ai/dsh-fs-patch'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import { ChannelError, channelFor } from './channel.ts'
 import { containsPosix, parseUnc, resolveAddress, toUnc, type Address } from './paths.ts'
@@ -159,18 +163,39 @@ export class WslFileSystem extends FileSystem {
     return undefined
   }
 
+  /** Take the tail lock for `key`, returning the function that frees it. */
+  private async acquire(key: string): Promise<() => void> {
+    const previous = this.locks.get(key) ?? Promise.resolve()
+    let release!: () => void
+    const held = new Promise<void>((resolve) => { release = resolve })
+    this.locks.set(key, held)
+    await previous
+    return () => {
+      release()
+      if (this.locks.get(key) === held) this.locks.delete(key)
+    }
+  }
+
   /** Run `op` with exclusive access to `key` (FIFO per key). */
   private async withLock<T>(key: string, op: () => Promise<T>): Promise<T> {
-    const run = (this.locks.get(key) ?? Promise.resolve()).then(op, op)
-    const tail = run.then(
-      () => undefined,
-      () => undefined,
-    )
-    this.locks.set(key, tail)
+    const release = await this.acquire(key)
     try {
-      return await run
+      return await op()
     } finally {
-      if (this.locks.get(key) === tail) this.locks.delete(key)
+      release()
+    }
+  }
+
+  /** Run `op` holding every key in canonical order, so a two-target move
+   * cannot deadlock with another one that names the same pair reversed. */
+  private async withLocks<T>(keys: string[], op: () => Promise<T>): Promise<T> {
+    const ordered = [...new Set(keys)].sort()
+    const releases: (() => void)[] = []
+    try {
+      for (const key of ordered) releases.push(await this.acquire(key))
+      return await op()
+    } finally {
+      for (const release of releases.reverse()) release()
     }
   }
 
@@ -443,6 +468,7 @@ export class WslFileSystem extends FileSystem {
     content: string,
     expected?: FsWriteIntent,
     signal?: AbortSignal,
+    mode?: number,
   ): Promise<FsWriteOutcome> {
     const address = this.address(target)
     const channel = await channelFor(address.distro, this.config.nodePath)
@@ -473,7 +499,12 @@ export class WslFileSystem extends FileSystem {
     // dressed up as normalization.
     try {
       const reply = await channel.ok(
-        { op: 'write', p: address.path, data: Buffer.from(content, 'utf8').toString('base64') },
+        {
+          op: 'write',
+          p: address.path,
+          data: Buffer.from(content, 'utf8').toString('base64'),
+          ...mode === undefined ? {} : { mode },
+        },
         signal,
       )
       return {
@@ -532,6 +563,158 @@ export class WslFileSystem extends FileSystem {
       const stored = crlf ? toCrlf(after) : after
       const written = await this.write(target, stored, { kind: 'replaceIfVersion', version: info.version }, signal)
       return { version: written.version, before, after }
+    })
+  }
+
+  override async patchText(
+    target: FsTarget,
+    hunks: readonly PatchHunk[],
+    expected?: { version: FsVersion },
+    signal?: AbortSignal,
+    sandboxPolicy?: SandboxExecutionPolicy,
+  ): Promise<FsEditOutcome> {
+    this.fence(target, sandboxPolicy)
+    return await this.withLock(target.targetKey as string, async () => {
+      const info = await this.stat(target, signal)
+      if (!info) throw new FsError(`${target.displayPath}: no such file`, 'FS_STALE_VERSION')
+      if (info.type !== 'file') {
+        throw new FsError(`${target.displayPath}: is not a regular file`, 'FS_NOT_REGULAR_FILE')
+      }
+      if (expected && info.version !== expected.version) {
+        throw new FsError(`${target.displayPath}: changed since it was read`, 'FS_STALE_VERSION')
+      }
+      const raw = await this.readText(target, signal)
+      const crlf = isCrlf(raw)
+      const before = toLf(raw)
+      const result = applyHunks(before, hunks)
+      if (!result.ok) {
+        throw new FsError(
+          `${target.displayPath}: hunk at patch line ${result.failure.hunkLineNumber} (${result.failure.stage}) does not match`,
+          'FS_PATCH_MISMATCH',
+        )
+      }
+      const after = result.after
+      const written = await this.write(
+        target,
+        crlf ? toCrlf(after) : after,
+        { kind: 'replaceIfVersion', version: info.version },
+        signal,
+      )
+      return { version: written.version, before, after }
+    })
+  }
+
+  override async deleteFile(
+    target: FsTarget,
+    expected?: { version: FsVersion },
+    signal?: AbortSignal,
+    sandboxPolicy?: SandboxExecutionPolicy,
+  ): Promise<FsDeleteOutcome> {
+    this.fence(target, sandboxPolicy)
+    return await this.withLock(target.targetKey as string, async () => {
+      const info = await this.stat(target, signal)
+      if (!info) throw new FsError(`${target.displayPath}: no such file`, 'FS_STALE_VERSION')
+      if (info.type !== 'file') {
+        throw new FsError(`${target.displayPath}: is not a regular file`, 'FS_NOT_REGULAR_FILE')
+      }
+      if (expected && info.version !== expected.version) {
+        throw new FsError(`${target.displayPath}: changed since it was read`, 'FS_STALE_VERSION')
+      }
+      // The basis is best-effort: a binary or oversized file has no usable
+      // diff text, which the seam represents with `null` rather than failure.
+      const before = await this.readText(target, signal).then(toLf, () => null)
+      if (signal?.aborted) throw new FsError(`${target.displayPath}: aborted`, 'FS_ABORTED')
+      const address = this.address(target)
+      const channel = await channelFor(address.distro, this.config.nodePath)
+      try {
+        await channel.ok({ op: 'remove', p: address.path }, signal)
+      } catch (error) {
+        throw asFsError(error, target.displayPath)
+      }
+      return { before }
+    })
+  }
+
+  /** The source's raw permission bits, carried across a move publication. */
+  private async modeOf(target: FsTarget, signal?: AbortSignal): Promise<number | undefined> {
+    const address = this.address(target)
+    const channel = await channelFor(address.distro, this.config.nodePath)
+    try {
+      const st = (await channel.ok({ op: 'stat', p: address.path }, signal)).st!
+      return st.mode & 0o7777
+    } catch {
+      return undefined
+    }
+  }
+
+  override async moveFile(
+    source: FsTarget,
+    destination: FsTarget,
+    options: {
+      hunks?: readonly PatchHunk[]
+      expectedSource?: { version: FsVersion }
+      expectedDestination?: FsWriteIntent
+    },
+    signal?: AbortSignal,
+    sandboxPolicy?: SandboxExecutionPolicy,
+  ): Promise<FsMoveOutcome> {
+    this.fence(source, sandboxPolicy)
+    this.fence(destination, sandboxPolicy)
+    if (source.targetKey === destination.targetKey) {
+      throw new FsError(`cannot move "${source.displayPath}" to itself`, 'FS_SAME_TARGET')
+    }
+    return await this.withLocks([source.targetKey as string, destination.targetKey as string], async () => {
+      const info = await this.stat(source, signal)
+      if (!info) throw new FsError(`${source.displayPath}: no such file`, 'FS_STALE_VERSION')
+      if (info.type !== 'file') {
+        throw new FsError(`${source.displayPath}: is not a regular file`, 'FS_NOT_REGULAR_FILE')
+      }
+      if (options.expectedSource && info.version !== options.expectedSource.version) {
+        throw new FsError(`${source.displayPath}: changed since it was read`, 'FS_STALE_VERSION')
+      }
+      const raw = await this.readText(source, signal)
+      const crlf = isCrlf(raw)
+      const sourceBefore = toLf(raw)
+      const after = options.hunks === undefined
+        ? sourceBefore
+        : (() => {
+            const result = applyHunks(sourceBefore, options.hunks!)
+            if (!result.ok) {
+              throw new FsError(
+                `cannot patch "${source.displayPath}": hunk at patch line ${result.failure.hunkLineNumber} (${result.failure.stage}) does not match`,
+                'FS_PATCH_MISMATCH',
+              )
+            }
+            return result.after
+          })()
+
+      const mode = await this.modeOf(source, signal)
+      if (signal?.aborted) throw new FsError(`move aborted`, 'FS_ABORTED')
+      // Publish the destination first, carrying the source's line endings and
+      // permission bits; only then remove the source. A failure to remove is a
+      // final (not thrown) outcome, because the destination is already public.
+      const written = await this.write(
+        destination,
+        crlf ? toCrlf(after) : after,
+        options.expectedDestination,
+        signal,
+        mode,
+      )
+      const destinationOutcome = { ...written, after: toLf(after) }
+      const sourceAddress = this.address(source)
+      const channel = await channelFor(sourceAddress.distro, this.config.nodePath)
+      try {
+        await channel.ok({ op: 'remove', p: sourceAddress.path }, signal)
+        return { sourceBefore, destination: destinationOutcome, sourceDeleted: true as const }
+      } catch (error) {
+        const failure = asFsError(error, source.displayPath)
+        return {
+          sourceBefore,
+          destination: destinationOutcome,
+          sourceDeleted: false as const,
+          sourceFailure: { code: failure.code, message: failure.message },
+        }
+      }
     })
   }
 }

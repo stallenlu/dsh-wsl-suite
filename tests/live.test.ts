@@ -122,6 +122,46 @@ test('the filesystem serves drvfs, which 9P cannot', { skip }, async () => {
   )
 })
 
+test('patchText, deleteFile and moveFile round-trip through the agent', { skip }, async () => {
+  const fs = new WslFileSystem(new Context(), { distro: distro! })
+  const directory = mkdtempSync(join(tmpdir(), 'dsh-wsl-edit-'))
+  const linux = `/mnt/${directory[0]!.toLowerCase()}${directory.slice(2).replace(/\\/g, '/')}`
+  const patchTarget = await fs.resolve(`${linux}/patch.txt`, { cwd: '/' })
+
+  const created = await fs.writeText(patchTarget, 'alpha\nkeep\n', { kind: 'createIfAbsent' })
+  const hunk = { lineNumber: 1, oldLines: ['alpha'], newLines: ['beta'], isEndOfFile: false }
+
+  const patched = await fs.patchText(patchTarget, [hunk], { version: created.version })
+  assert.equal(patched.before, 'alpha\nkeep\n')
+  assert.equal(patched.after, 'beta\nkeep\n')
+  assert.equal(await fs.readText(patchTarget), 'beta\nkeep\n')
+
+  // A stale version must be refused, not silently applied.
+  await assert.rejects(
+    fs.patchText(patchTarget, [hunk], { version: created.version }),
+    (error: unknown) => {
+      assert.equal((error as { code?: string }).code, 'FS_STALE_VERSION')
+      return true
+    },
+  )
+
+  const deleted = await fs.deleteFile(patchTarget)
+  assert.equal(deleted.before, 'beta\nkeep\n')
+  assert.equal(await fs.stat(patchTarget), undefined)
+
+  // moveFile publishes the destination (with an optional hunk) then removes
+  // the source; the outcome reports both sides.
+  const source = await fs.resolve(`${linux}/source.txt`, { cwd: '/' })
+  const destination = await fs.resolve(`${linux}/dest.txt`, { cwd: '/' })
+  await fs.writeText(source, 'alpha\ntwo\n', { kind: 'createIfAbsent' })
+  const moved = await fs.moveFile(source, destination, { hunks: [hunk] })
+  assert.equal(moved.sourceDeleted, true)
+  assert.equal(moved.sourceBefore, 'alpha\ntwo\n')
+  assert.equal(moved.destination.after, 'beta\ntwo\n')
+  assert.equal(await fs.readText(destination), 'beta\ntwo\n')
+  assert.equal(await fs.stat(source), undefined)
+})
+
 /**
  * `run_in_background`, `job_output` and `job_kill` are the host's own tools and
  * they are not isolated into the world group, so they keep working in a WSL
