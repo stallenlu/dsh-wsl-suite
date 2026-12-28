@@ -48,6 +48,10 @@ import { parseUnc, resolveAddress, toPosix, toUnc } from './paths.ts'
 import { wslWorldGroup, type Row } from './rows.ts'
 import { applyDefaultPreset, type VariantCatalog } from './defaultPreset.ts'
 import { applyTerminal } from './terminal.ts'
+import { plainWorkspace, type WorkspaceRegistryService } from './workspace.ts'
+
+export { plainWorkspace, workspaceDirectory } from './workspace.ts'
+export type { PlainWorkspace, WorkspaceEnvironments, WorkspaceLike, WorkspaceRegistryService } from './workspace.ts'
 
 export const name = 'dsh-wsl'
 
@@ -138,39 +142,6 @@ interface ShellEnvContributor {
 
 interface ShellEnvService {
   register(contributor: ShellEnvContributor): () => void
-}
-
-/**
- * The registry returns `WorkspaceEntity` instances whose readable fields are
- * GETTERS (`lib/index.js:76-100` in `@deepseek-ai/dsh-workspace`), so a raw
- * entity crossing this route's `JSON.stringify` boundary serializes only its
- * own data properties (`host`, `id`, `record`) and the client read
- * `workspace.title` as `undefined` — the "Added undefined" the dialog showed.
- * Every value is read on this side and returned as a plain object.
- */
-function plainWorkspace(workspace: { id: unknown; path: unknown; title: unknown; createdAt?: unknown; updatedAt?: unknown }): {
-  id: string
-  path: string
-  title: string
-  createdAt?: string
-  updatedAt?: string
-} {
-  return {
-    id: String(workspace.id),
-    path: String(workspace.path),
-    title: String(workspace.title),
-    ...(typeof workspace.createdAt === 'string' ? { createdAt: workspace.createdAt } : {}),
-    ...(typeof workspace.updatedAt === 'string' ? { updatedAt: workspace.updatedAt } : {}),
-  }
-}
-
-/** The slice of `workspaceRegistry` both the create route and the default-preset
- * wrapper consume. `path` on a live entity is a GETTER, so callers must read it
- * off the object returned by `get`, not off a serialized copy. */
-export interface WorkspaceRegistryService {
-  create(path: string, title?: string): Promise<{ id: string; path: string; title: string }>
-  resolveByPath(path: string): Promise<{ id: string; path: string; title: string } | undefined>
-  get(id: string): { path?: unknown } | undefined
 }
 
 // --- distribution discovery ----------------------------------------------
@@ -384,8 +355,8 @@ async function dispatch(
       const registry = ctx.get('workspaceRegistry') as unknown as WorkspaceRegistryService | undefined
       if (registry === undefined) throw new Error('this host exposes no workspace registry')
       const existing = await registry.resolveByPath(unc)
-      if (existing !== undefined) return { workspace: plainWorkspace(existing), created: false }
-      return { workspace: plainWorkspace(await registry.create(unc)), created: true }
+      if (existing !== undefined) return { workspace: plainWorkspace(existing, registry), created: false }
+      return { workspace: plainWorkspace(await registry.create(unc), registry), created: true }
     }
 
     default:

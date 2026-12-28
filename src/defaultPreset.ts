@@ -23,7 +23,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import { parseUnc } from './paths.ts'
-import type { WorkspaceRegistryService } from './index.ts'
+import { workspaceDirectory, type WorkspaceRegistryService } from './workspace.ts'
 
 /** A `session.create` request. Only the fields this module reads are declared. */
 export interface SessionCreateRequest {
@@ -109,9 +109,9 @@ export function applyDefaultPreset(ctx: Context, targetId: string, catalog: Vari
     // installed, and `ctx.get` always reads the live store.
     const workspacePath = (id: string): string | undefined => {
       const registry = scope.get('workspaceRegistry') as unknown as WorkspaceRegistryService | undefined
-      const path = registry?.get?.(id)?.path
-      // `WorkspaceEntity.path` is a GETTER on the live object; read it here.
-      return typeof path === 'string' ? path : undefined
+      // 0.4+: the path lives on the workspace's default environment, not on the
+      // entity itself. `get`/`mainDirectory` read live getters, so call them here.
+      return workspaceDirectory(registry?.get?.(id), registry)
     }
 
     // `materialize()` publishes the variants asynchronously at boot and fills

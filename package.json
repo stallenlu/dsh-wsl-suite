@@ -1,6 +1,6 @@
 {
   "name": "dsh-wsl-suite",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "WSL workspaces for DeepSeek Harness, served by one persistent in-distro agent instead of 9P polling.",
   "license": "MIT",
   "author": "stallenlu",
@@ -11,7 +11,7 @@
   "type": "module",
   "engines": {
     "node": ">=22",
-    "dsh": "^0.3.0-rc.2"
+    "dsh": "^0.4.0-rc.1"
   },
   "main": "lib/index.js",
   "icon": "icon.svg",
@@ -55,13 +55,13 @@
     "js-yaml": "^4.1.0"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.5",
-    "@deepseek-ai/dsh-fs": "^0.3.0-rc.2",
-    "@deepseek-ai/dsh-sandbox": "^0.3.0-rc.2",
-    "@deepseek-ai/dsh-shell": "^0.3.0-rc.2",
-    "@deepseek-ai/dsh-subprocess": "^0.3.0-rc.2",
-    "@deepseek-ai/dsh-tools": "^0.3.0-rc.2",
-    "@deepseek-ai/schemastery": "^3.18.5"
+    "@deepseek-ai/cordis": "^4.3.0",
+    "@deepseek-ai/dsh-fs": "^0.4.0-rc.1",
+    "@deepseek-ai/dsh-sandbox": "^0.4.0-rc.1",
+    "@deepseek-ai/dsh-shell": "^0.4.0-rc.1",
+    "@deepseek-ai/dsh-subprocess": "^0.4.0-rc.1",
+    "@deepseek-ai/dsh-tools": "^0.4.0-rc.1",
+    "@deepseek-ai/schemastery": "^3.21.0"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/cordis": {
@@ -87,18 +87,18 @@
     }
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.2.0",
-    "@deepseek-ai/dsh-agent-preset-registry": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-fs": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-llm": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-sandbox": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-shell": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-skill": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-subprocess": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-tool-fs-search": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-web": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-workspace": "0.3.0-rc.2",
-    "@deepseek-ai/schemastery": "3.20.0",
+    "@deepseek-ai/cordis": "4.3.0",
+    "@deepseek-ai/dsh-agent-preset-registry": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-fs": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-llm": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-sandbox": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-shell": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-skill": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-subprocess": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-tool-fs-search": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-web": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-workspace": "0.4.0-rc.1",
+    "@deepseek-ai/schemastery": "3.21.0",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.10.0",
     "jsdom": "^26.1.0",

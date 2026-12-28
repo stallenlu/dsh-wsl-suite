@@ -100,7 +100,12 @@ test('the host controller is wrapped in place and restored on disposal', async (
   }
   const registry = {
     get(id: string) {
-      return { path: id === 'wsl-ws' ? UNC : WIN }
+      return { id, title: id, defaultEnvironmentId: `env-${id}` }
+    },
+    environments: {
+      mainDirectory(environmentId: string) {
+        return environmentId === 'env-wsl-ws' ? UNC : WIN
+      },
     },
   }
   const presets = {
@@ -146,7 +151,8 @@ test('before the variants are published the wrapper degrades without a roster', 
   }
   ctx.provide('sessionController', provider as never)
   ctx.provide('workspaceRegistry', {
-    get: () => ({ path: UNC }),
+    get: () => ({ id: 'wsl-ws', title: 'wsl', defaultEnvironmentId: 'env-wsl' }),
+    environments: { mainDirectory: () => UNC },
   } as never)
 
   applyDefaultPreset(ctx, TARGET, { ids: new Set<string>() })
